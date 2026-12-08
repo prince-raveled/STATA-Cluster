@@ -70,3 +70,15 @@ def test_the_local_sweep_removes_old_job_directories(monkeypatch, tmp_path):
     storage.reset()
     assert storage.sweep(time.time() - 7 * 86400) == 1
     assert sorted(p.name for p in tmp_path.iterdir()) == [NEW, "not-a-job"]
+
+
+def test_vercel_calls_the_cleanup_once_a_day_with_get():
+    """The route is a GET; a Vercel Schedule defaults to POST, and a leftover `crons`
+    entry beside it would run the cleanup twice."""
+    import json
+
+    manifest = json.loads((config.BASE_DIR / "vercel.json").read_text(encoding="utf-8"))
+    assert "crons" not in manifest
+    job = manifest["schedules"]["daily-cleanup"]
+    assert job == {"schedule": "30 2 * * *", "path": "/api/cron/purge", "requestMethod": "GET"}
+    assert any(getattr(r, "path", None) == job["path"] and "GET" in r.methods for r in app.routes)

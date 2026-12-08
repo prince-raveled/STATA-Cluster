@@ -19,12 +19,13 @@
       "entrypoint": "api/blob-upload.js"
     }
   },
-  "crons": [
-    {
+  "schedules": {
+    "daily-cleanup": {
+      "schedule": "30 2 * * *",
       "path": "/api/cron/purge",
-      "schedule": "30 2 * * *"
+      "requestMethod": "GET"
     }
-  ],
+  },
   "rewrites": [
     {
       "source": "/api/blob-upload",
