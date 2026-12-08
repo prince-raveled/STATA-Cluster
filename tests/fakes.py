@@ -6,6 +6,7 @@ deployment root read-only, so a write that should not happen fails loudly.
 """
 from __future__ import annotations
 
+import datetime as dt
 import errno
 import pathlib
 from types import SimpleNamespace
@@ -24,13 +25,22 @@ class FakeBlob:
     def __init__(self, objects=None):
         self.objects = dict(objects or {})
         self.puts = []
+        now = dt.datetime.now(dt.UTC)
+        self.uploaded = dict.fromkeys(self.objects, now)
 
     def put(self, pathname, body, *, access, content_type=None, add_random_suffix=False,
             overwrite=False):
         assert access in ("private", "public")
         assert add_random_suffix is False and overwrite is True
         self.objects[pathname] = bytes(body)
+        self.uploaded[pathname] = dt.datetime.now(dt.UTC)
         self.puts.append((pathname, access, content_type))
+
+    def iter_objects(self, *, prefix=None):
+        for key in list(self.objects):
+            if prefix is None or key.startswith(prefix):
+                yield SimpleNamespace(pathname=key, size=len(self.objects[key]),
+                                      uploaded_at=self.uploaded[key])
 
     def get(self, pathname, *, access):
         assert access in ("private", "public")
@@ -56,6 +66,7 @@ class FakeBlob:
     def delete(self, keys):
         for key in keys:
             self.objects.pop(key, None)
+            self.uploaded.pop(key, None)
 
 
 def use_blob(mp, fake, root: pathlib.Path, access="private"):

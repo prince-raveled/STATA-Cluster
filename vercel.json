@@ -19,6 +19,12 @@
       "entrypoint": "api/blob-upload.js"
     }
   },
+  "crons": [
+    {
+      "path": "/api/cron/purge",
+      "schedule": "30 2 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/blob-upload",

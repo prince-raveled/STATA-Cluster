@@ -208,3 +208,32 @@ def healthz():
                 "commit": os.environ.get("VERCEL_GIT_COMMIT_SHA", "")[:12] or None,
                 "environment": os.environ.get("VERCEL_ENV") or None,
             }}
+
+
+@app.get("/api/cron/purge", include_in_schema=False)
+def cron_purge(request: Request):
+    """Scheduled cleanup, called daily by Vercel Cron (vercel.json `crons`).
+
+    Deletes jobs past RETENTION_DAYS and their stored files, as every boot already
+    does, then sweeps the store for anything older than that which no job row
+    accounts for (an upload whose job was never created). Without this the boot
+    purge only runs when a cold start happens to occur, and orphaned uploads are
+    never removed at all.
+
+    Vercel sends `Authorization: Bearer $CRON_SECRET` on scheduled calls. With no
+    CRON_SECRET set the route refuses everyone: listing the store costs metered
+    operations, so it is not something any visitor may trigger.
+    """
+    import hmac
+    import time
+
+    from . import storage
+
+    secret = os.environ.get("CRON_SECRET", "")
+    sent = request.headers.get("authorization", "")
+    if not secret or not hmac.compare_digest(sent.encode(), f"Bearer {secret}".encode()):
+        return JSONResponse({"detail": "Not authorised."}, status_code=401)
+    removed = db.purge_expired()
+    swept = storage.sweep(time.time() - config.RETENTION_DAYS * 86400)
+    return {"jobs_removed": removed, "objects_swept": swept,
+            "retention_days": config.RETENTION_DAYS}

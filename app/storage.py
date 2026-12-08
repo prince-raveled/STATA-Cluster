@@ -89,6 +89,7 @@ class Backend(Protocol):
     def exists(self, token: str, name: str) -> bool: ...
     def size(self, token: str, name: str) -> int | None: ...
     def purge(self, token: str) -> None: ...
+    def sweep(self, older_than: float) -> int: ...
     def url(self, token: str, name: str) -> str | None: ...
     def authorize(self, token: str, name: str, size: int) -> dict: ...
 
@@ -124,6 +125,22 @@ class LocalBackend:
 
     def purge(self, token: str) -> None:
         shutil.rmtree(config.JOBS_DIR / checked(token), ignore_errors=True)
+
+    def sweep(self, older_than: float) -> int:
+        """Delete every job directory nothing has been written to since `older_than`
+        (a Unix time). Returns how many directories went."""
+        removed = 0
+        if not config.JOBS_DIR.exists():
+            return 0
+        for folder in config.JOBS_DIR.iterdir():
+            if not folder.is_dir() or not TOKEN_PATTERN.match(folder.name):
+                continue
+            newest = max((p.stat().st_mtime for p in folder.iterdir()),
+                         default=folder.stat().st_mtime)
+            if newest < older_than:
+                shutil.rmtree(folder, ignore_errors=True)
+                removed += 1
+        return removed
 
     def url(self, token: str, name: str) -> str | None:  # noqa: ARG002
         return None          # the app streams it, as it does today
@@ -211,6 +228,22 @@ class BlobBackend:
                 blob.delete(keys)
         except Exception:                                     # noqa: BLE001
             return           # purge is best-effort; the database row is authoritative
+
+    def sweep(self, older_than: float) -> int:
+        """Delete every object under the prefix uploaded before `older_than` (a Unix
+        time), job or not. `purge` only reaches jobs the database knows; an upload
+        whose job was never created would otherwise stay in the store for good.
+        Returns how many objects went.
+
+        Listing is an "advanced operation" on Vercel's meter, so this runs from the
+        scheduled cleanup only, never on every boot.
+        """
+        blob = self._blob()
+        stale = [item.pathname for item in blob.iter_objects(prefix=f"{self.prefix}/")
+                 if item.uploaded_at.timestamp() < older_than]
+        for start in range(0, len(stale), 1000):
+            blob.delete(stale[start:start + 1000])
+        return len(stale)
 
     def url(self, token: str, name: str) -> str | None:
         """A link the browser can follow, so the bytes never pass through a function.
@@ -322,6 +355,11 @@ def get_object(token: str, name: str):
 
 def purge(token: str) -> None:
     backend().purge(token)
+
+
+def sweep(older_than: float) -> int:
+    """Delete everything stored before `older_than` (a Unix time); see the backends."""
+    return backend().sweep(older_than)
 
 
 def size(token: str, name: str) -> int | None:
