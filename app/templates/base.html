@@ -13,6 +13,10 @@
      old CSS against new markup. #}
   <link rel="stylesheet" href="/static/css/microverse.css?v={{ ASSETS }}">
   <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg?v={{ ASSETS }}">
+  {# Vercel Web Analytics: page views and visitors, no cookies. Vercel serves the
+     script from this site's own domain once Analytics is on for the project, so it
+     is only requested there. #}
+  {% if ON_VERCEL %}<script defer src="/_vercel/insights/script.js"></script>{% endif %}
   {% block head %}{% endblock %}
 </head>
 <body>

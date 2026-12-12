@@ -111,6 +111,8 @@ templates.env.globals.update(
     # never renders new markup against a cached stylesheet. The application version
     # is recorded in every run manifest and is deliberately not bumped for a restyle.
     ASSETS=f"{config.VERSION}-ui10",
+    # Page-view analytics load only on Vercel, which serves the script (base.html).
+    ON_VERCEL=config.ON_VERCEL,
     INTERPRETATION=INTERPRETATION,
     TIERS=TIERS,
     TIER_REPLICATION=TIER_REPLICATION,
